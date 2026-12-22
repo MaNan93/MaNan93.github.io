@@ -1,1 +1,1 @@
-const swconf = { cacheName: 'chirpy-1797930066',resources: [ '/assets/css/jekyll-theme-chirpy.css', '/', '/categories/', '/tags/', '/archives/', '/tools/', '/about/', ], interceptor: {paths: [ ],urlPrefixes: [ ] }, purge: false };
+const swconf = { cacheName: 'chirpy-1797932384',resources: [ '/assets/css/jekyll-theme-chirpy.css', '/', '/categories/', '/tags/', '/archives/', '/tools/', '/documents/', '/about/', ], interceptor: {paths: [ '/pdf', '/assets/pdfjs' ],urlPrefixes: [ ] }, purge: false };
