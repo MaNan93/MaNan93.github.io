@@ -1,0 +1,35 @@
+#sidebar-close { display: none; }
+@media (max-width: 849px) {
+  #sidebar-trigger { min-width: 44px; min-height: 44px; }
+  body[sidebar-display] #mask {
+    background: rgb(8 18 35 / 38%);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  body[sidebar-display] #sidebar-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--sidebar-active-color, currentColor);
+    background: transparent;
+    cursor: pointer;
+  }
+  #sidebar-close:hover, #sidebar-close:focus-visible { background: #8191ad30; }
+  #sidebar-trigger i { display: none; }
+  #sidebar-trigger::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 2px;
+    margin: auto;
+    background: currentColor;
+    box-shadow: 0 -6px currentColor, 0 6px currentColor;
+  }
+}
