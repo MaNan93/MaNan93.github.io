@@ -594,7 +594,7 @@ const defaultOptions = new Map([["allowedGlobalEvents", {
   value: "./debugger.mjs",
   kind: OptionKind.VIEWER
 }], ...[["defaultUrl", {
-  value: "compressed.tracemonkey-pldi-09.pdf",
+  value: "/pdf/pcie-base-6.5.pdf",
   kind: OptionKind.VIEWER
 }]], ["defaultZoomDelay", {
   value: 400,

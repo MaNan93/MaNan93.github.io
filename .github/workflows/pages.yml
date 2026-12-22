@@ -53,12 +53,10 @@ jobs:
       - name: Test site
         run: |
           bundle exec htmlproofer ../_site \
+            --ignore-files "/assets\/pdfjs\/web\/viewer.html/" \
             --disable-external \
             --ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/,/^http:\/\/c\.biancheng\.net/"
         working-directory: chirpy-src
-
-      - name: Copy PDF.js demo without Jekyll processing
-        run: cp -R chirpy-src/_pdf-demo "_site${{ steps.pages.outputs.base_path }}/pdf-demo"
 
       # Keep chirpy-src as the only hand-maintained site source, but mirror the
       # generated site to repository root as a compatibility fallback for
