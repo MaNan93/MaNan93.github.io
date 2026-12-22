@@ -4,7 +4,7 @@ date: 2026-12-22 10:00:00 +0800
 categories: [ASIC, Synthesis]
 tags: [Design Compiler, Tcl, Fanout, Register Replication]
 permalink: /dc-register-replication-fanout/
-description: 用 all_fanout 区分直接负载、下游逻辑锥和 Reg2Reg 端点，定位高扇出节点，再决定是否连同组合逻辑一起复制寄存器。
+description: 用 all_fanout 区分直接负载、下游逻辑锥和 Reg2Reg 端点，定位高扇出节点，分析寄存器复制与扇出约束、对象保护和边界优化的冲突。
 toc: true
 ---
 
@@ -142,15 +142,94 @@ set_register_replication -num_copies 2 regB
 
 起初 regA 只驱动 regB。DC 先复制 regB，regA 随之需要驱动两个寄存器，此时才具备拆分负载的条件。这个例子说明复制过程中直接扇出会变化，不能据此把 `-max_fanout` 当作整个逻辑锥的端点数量上限。
 
+## set_register_replication 与其他命令冲突时，谁优先？
+
+先确认三个问题：目标寄存器能否复制？复制时按什么目标拆分？哪些负载允许移到副本上？这三类限制可以同时存在，不能根据 Tcl 命令的书写顺序排出统一的优先级。
+
+### 复制数量和最大扇出同时指定
+
+假设 Reg_A 有 17 个独立的直接负载，且允许复制。以下三行是独立的对照实验，每次从同一份未设置复制属性的设计开始，只选一行执行。
+
+```tcl
+set reg [get_cells {Reg_A}]
+
+# A
+set_register_replication -max_fanout 8 $reg
+# B
+set_register_replication -num_copies 2 $reg
+# C
+set_register_replication -num_copies 2 -max_fanout 8 $reg
+```
+
+| 实验 | 生效的目标 | 按均分推算的直接负载 |
+|---|---|---|
+| A | 每个寄存器最多驱动 8 个负载 | 6、6、5 |
+| B | 总共保留 2 个寄存器 | 9、8 |
+| C | `-num_copies 2` 优先，DC 警告并忽略 `-max_fanout 8` | 9、8 |
+
+C 中出现 9 个负载就有了解释。若真正的要求是每份最多 8 个负载，删除 `-num_copies`，保留 A。这个结论针对两个选项同时指定的情形；若多个脚本分次设置，应在全部约束读入后检查属性和日志。
+
+### set_max_fanout 和 -max_fanout 都设置了怎么办？
+
+```tcl
+set_max_fanout 8 [current_design]
+set_register_replication -max_fanout 16 [get_cells {Reg_A}]
+```
+
+决定 Reg_A 的复制策略时，显式的 `-max_fanout 16` 优先。不能直接取两个数字中较小的 8，也不能据此认为全设计的扇出规则已取消。
+
+`set_max_fanout` 约束的是负载引脚的 `fanout_load` 之和。假设 6 个输入引脚的库属性均为 2，总负载就是 12，已经超过 8。即使 `all_fanout` 只列出 6 个直接负载 cell，设计规则仍可能违例。综合后分别用 `report_net -connections` 查看连接，用 `report_constraint -all_violators` 核对设计规则违例。
+
+### 禁用复制与保护对象有什么区别？
+
+```tcl
+set_register_replication -replicate false [get_cells {Reg_A}]
+```
+
+`-replicate false` 明确禁止指定寄存器复制，其他复制属性不能覆盖这一禁用状态。若设置来自例外名单，先检查匹配范围，确认目标寄存器是否应当受保护。
+
+`set_dont_touch` 的影响取决于它实际命中的对象。
+
+| 保护对象 | 如何判断 |
+|---|---|
+| Reg_A 实例或其上层实例 | 保护会限制对象的修改或替换。上层保护会影响未显式设为 false 的下层 cell，需沿层次检查 |
+| 共享组合逻辑所在的 net | 检查相连的已映射组合 cell 是否也受保护，尤其是使用 `-include_fanout_logic` 的路径 |
+| 仅 Reg_A 时钟引脚所连的 net | Topographical 模式默认允许此类寄存器参与手动和自动复制，不能仅凭时钟网上的保护属性判定复制被禁止 |
+
+手册没有给出寄存器实例上的 `dont_touch` 与复制选项之间的统一优先级。排查时保留原始约束，先确认保护目的，避免为复制一个寄存器而解除整个设计的保护。
+
+### 复制成功但负载不均匀
+
+Topographical 模式下，以下命令要求原始寄存器继续驱动 r1、r2、r3。
+
+```tcl
+set_register_replication -num_copies 3 [get_cells {Reg_A}] \
+    -driven_by_original_register {r1 r2 r3}
+```
+
+这些负载的归属已经指定。核对结果时先确认它们仍连到原始寄存器，再看剩余负载如何分配。若要求保留的负载过多，理想均分就可能无法实现。
+
 ## 复制没有发生时检查什么
 
-| 检查项 | 对结果的影响 |
-|---|---|
-| `-replicate false` | 禁止指定寄存器复制，其他复制属性无法覆盖该禁用设置 |
-| `-num_copies` 和 `-max_fanout` 同时指定 | 优先采用前者，后者被忽略并产生警告 |
-| `set_max_fanout` | 设置设计规则中的 fanout load 限制。决定寄存器复制时，显式的 `set_register_replication -max_fanout` 优先 |
-| `set_boundary_optimization ... false` 或 `compile_ultra -no_boundary_optimization` | 关闭边界优化会限制跨层次复制 |
-| 已重定时的逻辑、多比特寄存器、已完成扫描链连接的设计 | 本文所用版本的手册列为不执行寄存器复制的情形 |
+在读完所有约束、执行 compile 之前，先确认实例名与属性。下面以 U_A 内的 Reg_A 为例。
+
+```tcl
+set target [get_cells {U_A/Reg_A}]
+if {[sizeof_collection $target] != 1} {
+    error "Check the target register path"
+}
+foreach attr {register_replication dont_touch size_only} {
+    puts "$attr = [get_attribute -quiet $target $attr]"
+}
+puts "parent dont_touch = [get_attribute -quiet [get_cells {U_A}] dont_touch]"
+printvar *register_replication*
+```
+
+属性为空时还需核对对象类型和约束脚本。`register_replication` 的数字可能来自 `-num_copies` 或 `-max_fanout`，要结合原命令判断含义。
+
+- **只有跨模块的负载没有被拆开**。查找 `set_boundary_optimization [get_cells U_A] false` 和 `compile_ultra -no_boundary_optimization`。关闭边界优化会阻止跨层次复制，模块内的复制仍需单独判断。
+- **同一脚本只对部分寄存器有效**。核对目标是否为已重定时的逻辑、多比特寄存器，或设计是否已经完成扫描链连接。手册第 500 页将这些情况列为不执行复制的情形。仅看到 `compile_ultra -scan` 还不足以判断扫描链已经连接。
+
 
 Topographical 模式还需关注三个变量，可用 `printvar *register_replication*` 查询当前设置。
 
@@ -180,5 +259,5 @@ report_area
 
 ## 手册索引
 
-- Synopsys《Synthesis Tool Commands》U-2022.12，`all_fanout`，第 94–96 页；`set_register_replication`，第 2528–2530 页。
+- Synopsys《Synthesis Tool Commands》U-2022.12，`all_fanout`，第 94–96 页；`set_dont_touch`，第 2217–2218 页；`set_max_fanout`，第 2378–2379 页；`set_register_replication`，第 2528–2530 页。
 - Synopsys《Design Compiler User Guide》U-2022.12-SP3，第 15 章 Sequential Mapping，第 497–502 页。图 124 展示共享组合逻辑复制，图 125 展示相邻寄存器的连锁复制。
