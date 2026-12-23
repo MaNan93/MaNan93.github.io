@@ -4,3 +4,10 @@
   pages: 2283
   size: 21.8 MiB
   file: /pdf/pcie-base-6.5.pdf
+
+- title: PCI Express® Base Specification
+  category: PCIe
+  version: Revision 5.0 Version 1.0
+  pages: 1299
+  size: 10.6 MiB
+  file: /pdf/NCB-PCI_Express_Base_5.1.pdf
